@@ -1,0 +1,37 @@
+# Exposure Prediction GNN — default configuration
+
+db:
+  path: /home/yasin/projects/masst_records/workflows/masst_records_make_database/database/masst_records.sqlite
+  cosine_threshold: 0.7
+  min_observations: 10
+
+data:
+  parquet_dir: data/cache
+  tanimoto_threshold: 0.7
+  tanimoto_k: 5                 # lowered from 10 — fewer structural neighbors reduces over-smoothing
+
+model:
+  embedding_dim: 256
+  hidden_dim: 256
+  num_layers: 3
+  num_heads: 8
+  dropout: 0.1
+  fp_dim: 2048  # Morgan fingerprint size
+
+training:
+  n_folds: 5
+  epochs_per_fold: 50
+  lr: 0.001
+  weight_decay: 0.0001
+  neg_sampling_ratio: 3.0       # raised from 1.0 — more negatives forces label-specific discrimination
+  early_stopping_patience: 10  # stop fold if val AUC stalls; set 0 to disable
+  device: cpu
+
+# Variables to train — one model per entry
+variables:
+  - SampleType
+  - DOIDCommonName
+  - UBERONBodyPartName
+  - HealthStatus
+  - Country
+  - BiologicalSex

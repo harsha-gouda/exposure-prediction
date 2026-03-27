@@ -1,0 +1,139 @@
+================================================================================
+  Exposure Prediction GNN — Run Commands
+  Run all commands from the repo root: /home/harsha/GNN/exposure_prediction
+  Machine has 48 cores — parallel options shown below use all of them
+================================================================================
+
+  IMPORTANT: prefix every command with  PYTHONPATH=.
+             This is required so Python can find the src/ package.
+
+
+--------------------------------------------------------------------------------
+STEP 0 — (One-time) Export edges from SQLite to Parquet cache
+         Only needed if data/cache/edges_all_variables.parquet does not exist
+--------------------------------------------------------------------------------
+
+PYTHONPATH=. python src/data/export_edges.py
+
+
+--------------------------------------------------------------------------------
+STEP 1 — Rebuild graphs with soft OR labels (required after code changes)
+         Each command builds one variable's .pt graph file in data/cache/
+         Old cached graphs do NOT have soft_label — must rebuild before training
+         Graph building is CPU-bound per variable; run in separate terminals to parallelise
+--------------------------------------------------------------------------------
+
+PYTHONPATH=. python src/data/graph_builder.py --variable SampleType         --parquet-dir data/cache --out-dir data/cache --min-obs 10
+PYTHONPATH=. python src/data/graph_builder.py --variable DOIDCommonName     --parquet-dir data/cache --out-dir data/cache --min-obs 10
+PYTHONPATH=. python src/data/graph_builder.py --variable UBERONBodyPartName --parquet-dir data/cache --out-dir data/cache --min-obs 10
+PYTHONPATH=. python src/data/graph_builder.py --variable HealthStatus       --parquet-dir data/cache --out-dir data/cache --min-obs 10
+PYTHONPATH=. python src/data/graph_builder.py --variable Country            --parquet-dir data/cache --out-dir data/cache --min-obs 10
+PYTHONPATH=. python src/data/graph_builder.py --variable BiologicalSex      --parquet-dir data/cache --out-dir data/cache --min-obs 10
+
+  -- OR build all 7 variables in parallel (uses all 48 cores via background jobs) --
+
+PYTHONPATH=. python src/data/graph_builder.py --variable SampleType         --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+PYTHONPATH=. python src/data/graph_builder.py --variable DOIDCommonName     --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+PYTHONPATH=. python src/data/graph_builder.py --variable UBERONBodyPartName --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+PYTHONPATH=. python src/data/graph_builder.py --variable HealthStatus       --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+PYTHONPATH=. python src/data/graph_builder.py --variable Country            --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+PYTHONPATH=. python src/data/graph_builder.py --variable BiologicalSex      --parquet-dir data/cache --out-dir data/cache --min-obs 10 &
+wait
+
+
+--------------------------------------------------------------------------------
+STEP 2 — Train models (K-fold, early stopping, soft OR labels)
+         Models saved to data/models/
+
+         Option A — Sequential (one variable at a time, 48 threads per job)
+         Use this if RAM is limited or graphs are large (e.g. NCBITaxonomy)
+--------------------------------------------------------------------------------
+
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable SampleType         --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable DOIDCommonName     --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable UBERONBodyPartName --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable HealthStatus       --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable Country            --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable BiologicalSex      --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 20 --device cpu
+
+  -- Option B — Parallel folds within one variable (5 folds run simultaneously)
+     --parallel-folds 5 runs all folds at once; each fold gets 48/5 = ~9 threads
+     Recommended: run one variable at a time with parallel folds --
+
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable SampleType         --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --parallel-folds 5 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable DOIDCommonName     --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 20 --parallel-folds 5 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable UBERONBodyPartName --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --parallel-folds 5 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable HealthStatus       --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --parallel-folds 5 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable Country            --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 48 --parallel-folds 5 --device cpu
+PYTHONPATH=. python src/train/link_prediction_kfold.py --variable BiologicalSex      --graph-dir data/cache --save-dir data/models --n-folds 5 --epochs-per-fold 50 --early-stopping-patience 10 --num-threads 20 --parallel-folds 5 --device cpu
+
+
+--------------------------------------------------------------------------------
+STEP 3 — Run inference / generate top-N predictions
+         Outputs saved to data/predictions/
+         Adjust --top-n as needed
+--------------------------------------------------------------------------------
+
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable SampleType         --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable DOIDCommonName     --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable UBERONBodyPartName --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable HealthStatus       --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable Country            --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+PYTHONPATH=. python src/inference/predict_top_compounds.py --variable BiologicalSex      --graph-dir data/cache --models-dir data/models --out-dir data/predictions --top-n 50 --min-count 10
+
+
+--------------------------------------------------------------------------------
+STEP 3b — Export ALL predictions for ALL variables into one SQLite lookup DB
+          Used as backend for the web resource (lookup by molecule or by disease)
+          Scores every observed compound×label pair with min_count≥10
+          Output: data/predictions/exposure_predictions.db
+--------------------------------------------------------------------------------
+
+  -- Option A: export only (graphs + models already built) --
+PYTHONPATH=. python src/inference/export_db.py --db-path data/predictions/exposure_predictions.db --graph-dir data/cache --models-dir data/models --min-count 10
+
+  -- Option B: full pipeline in one command (build graphs → train → export) --
+PYTHONPATH=. python run_pipeline.py --num-threads 48 --neg-ratio 3.0 --tanimoto-k 5 --min-count 10 --device cpu
+
+  -- Option C: full pipeline, parallel folds --
+PYTHONPATH=. python run_pipeline.py --num-threads 48 --parallel-folds 5 --neg-ratio 3.0 --tanimoto-k 5 --min-count 10 --device cpu
+
+  -- Skip steps already done --
+PYTHONPATH=. python run_pipeline.py --skip-graphs --num-threads 48 --neg-ratio 3.0 --min-count 10
+PYTHONPATH=. python run_pipeline.py --skip-graphs --skip-train --min-count 10
+
+  -- Specific variables only --
+PYTHONPATH=. python run_pipeline.py --variables DOIDCommonName BiologicalSex --num-threads 48 --neg-ratio 3.0 --min-count 10
+
+
+--------------------------------------------------------------------------------
+STEP 4 — (Optional) Plot training curves
+         Reads data/models/{variable}_training_metrics.json
+         Outputs saved to data/plots/
+--------------------------------------------------------------------------------
+
+PYTHONPATH=. python src/utils/plot_training.py --variable SampleType         --metrics-dir data/models --out-dir data/plots
+PYTHONPATH=. python src/utils/plot_training.py --variable DOIDCommonName     --metrics-dir data/models --out-dir data/plots
+PYTHONPATH=. python src/utils/plot_training.py --variable UBERONBodyPartName --metrics-dir data/models --out-dir data/plots
+PYTHONPATH=. python src/utils/plot_training.py --variable HealthStatus       --metrics-dir data/models --out-dir data/plots
+PYTHONPATH=. python src/utils/plot_training.py --variable Country            --metrics-dir data/models --out-dir data/plots
+PYTHONPATH=. python src/utils/plot_training.py --variable BiologicalSex      --metrics-dir data/models --out-dir data/plots
+
+
+--------------------------------------------------------------------------------
+NOTES
+--------------------------------------------------------------------------------
+
+- PYTHONPATH=. is required on every command (fixes "No module named 'src'" error)
+- Run from repo root: cd /home/harsha/GNN/exposure_prediction
+- Steps must run in order: export → build graphs → train → predict
+- STEP 0 is one-time only; skip if data/cache/edges_all_variables.parquet exists
+- STEP 1 must be re-run to get the new soft_label edges after code update
+- This machine has 48 cores:
+    Option A (--num-threads 48):           all 48 cores on one fold at a time
+    Option B (--num-threads 48 --parallel-folds 5):  5 folds at once, ~9 cores each
+    Option B is usually faster wall-clock; Option A uses less peak RAM
+- To use GPU: replace --device cpu with --device cuda
+- To disable early stopping: set --early-stopping-patience 0
+
+================================================================================
